@@ -50,10 +50,10 @@ partial class ResolutionTray {
 
     sealed class Layout {
         const uint Active=2, Supplied=0x20, Validate=0x40, Apply=0x80;
-        uint np,nm;
-        PathInfo[] paths;
-        ModeInfo[] modes;
-        int primary=-1;
+        public uint np,nm;
+        public PathInfo[] paths;
+        public ModeInfo[] modes;
+        public int primary=-1;
         PathInfo Primary { get { return paths[primary]; } }
         public ModeInfo Desktop { get { return modes[Primary.source]; } }
         public ModeInfo Signal { get { return modes[Primary.target]; } }
@@ -160,64 +160,43 @@ partial class ResolutionTray {
             return f.ShowDialog()==DialogResult.OK;
         }
     }
-    static void Switch(uint width) {
-        if(busy) return;
-        busy=true;
-        try {
-            Layout before=new Layout();
-            if(width==0) width=before.Desktop.width==1440 ? 1920u : 1440u;
-            if(before.Desktop.width==width && before.Desktop.height==1080) return;
-            Layout target=before.WithWidth(width);
-            int back=before.Send(true), next=target.Send(true);
-            if(back!=0 || next!=0 || !before.Current()) {
-                Note("Cannot safely switch to "+target.Describe()+". Windows validation returned "+next+
-                    " for the target and "+back+" for the original. Nothing changed.");
-                return;
-            }
-            bool keep=false;
-            string error=null;
-            try {
-                int result=target.Send(false);
-                if(result!=0 || !target.Current()) error="Windows did not verify "+target.Describe()+" (result "+result+").";
-                else {
-                    string key=target.Key();
-                    keep=(confirmed.Contains(key) || Confirm(target.Describe())) && target.Current();
-                    if(keep) confirmed.Add(key);
-                }
-            } finally {
-                if(!keep && !before.Restore()) error="Restore failed. Use Windows Display settings to select "+before.Describe()+".";
-            }
-            if(error!=null) Note(error);
-        } catch(InvalidOperationException ex) { Note(ex.Message); }
-        finally { busy=false; }
-    }
     static void Populate(ContextMenuStrip menu) {
-        menu.Items.Add("1920 x 1080    Native",null,delegate { Switch(1920); });
-        menu.Items.Add("1440 x 1080    Stretched",null,delegate { Switch(1440); });
+        menu.Items.Clear();
+        try {
+            Layout current = new Layout();
+        string mainDevice = Screen.PrimaryScreen == null ? null : Screen.PrimaryScreen.DeviceName; string mainName = mainDevice == null ? "Unknown" : (MonitorName(mainDevice) ?? mainDevice.Substring(mainDevice.LastIndexOf('\\')+1)); ToolStripItem header = menu.Items.Add("Main monitor: " + mainName + " - " + current.Describe());
+            header.Enabled = false;
+            AddModes(menu, 1920, current);
+            AddModes(menu, 1440, current);
+            AddOtherMonitors(menu);
+        } catch (Exception ex) {
+            menu.Items.Clear();
+            ToolStripItem error = menu.Items.Add("Unavailable: " + ex.Message);
+            error.Enabled = false;
+        }
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit",null,delegate { if(!busy) Application.ExitThread(); });
+        menu.Items.Add("Exit", null, delegate { if (!busy) Application.ExitThread(); });
     }
     [STAThread]
     static void Main() {
         bool first;
-        using(Mutex mutex=new Mutex(true,"Local\\ResolutionTray1080Switch",out first)) {
-            if(!first) { Note("Already running. Look beside the clock or under the hidden icons arrow."); return; }
+        using (Mutex mutex = new Mutex(true, "Local\\ResolutionTray1080Switch", out first)) {
+            if (!first) { Note("Already running. Look beside the clock or under the hidden icons arrow."); return; }
             SetProcessDPIAware();
             Application.EnableVisualStyles();
-            using(icon=new NotifyIcon())
-            using(ContextMenuStrip menu=new ContextMenuStrip()) {
-                icon.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-                icon.Text="ResolutionTray | Click to switch 1920 / 1440";
-                Populate(menu);
-                icon.ContextMenuStrip=menu;
-                icon.MouseClick+=delegate(object sender,MouseEventArgs e) { if(e.Button==MouseButtons.Left) Switch(0); };
-                icon.Visible=true;
-                icon.ShowBalloonTip(5000,"ResolutionTray","Left-click to toggle. Right-click to select or exit.",ToolTipIcon.Info);
+            using (icon = new NotifyIcon())
+            using (ContextMenuStrip menu = new ContextMenuStrip()) {
+                icon.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                icon.Text = "ResolutionTray | Select a mode";
+                menu.Opening += delegate(object sender, System.ComponentModel.CancelEventArgs e) { Populate(menu); e.Cancel = false; };
+                icon.ContextMenuStrip = menu;
+                icon.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left && !busy) menu.Show(Cursor.Position); };
+                icon.Visible = true;
+                icon.ShowBalloonTip(5000, "ResolutionTray", "Click to select a resolution and refresh rate.", ToolTipIcon.Info);
                 Application.Run();
-                icon.Visible=false;
+                icon.Visible = false;
             }
         }
     }
 }
-
 
