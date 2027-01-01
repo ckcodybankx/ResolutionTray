@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Collections.Generic;
 using System.Threading;
 
-[assembly:System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
 [assembly:System.Reflection.AssemblyTitle("ResolutionTray")]
 partial class ResolutionTray {
     // Win32 DISPLAYCONFIG_PATH_INFO and DISPLAYCONFIG_MODE_INFO. Explicit
