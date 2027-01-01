@@ -8,7 +8,7 @@ Available modes depend on the display, graphics driver and Windows configuration
 
 Download `ResolutionTray.exe` and `SHA256SUMS.txt` from the latest release. The executable is unsigned. Compare its SHA-256 with the checksum before running it. Keep Windows security protections enabled.
 
-Run the executable and right-click its notification-area icon. Choose a monitor, resolution and refresh rate. To start it at sign-in, place a shortcut in `shell:startup`.
+Run the executable and right-click its notification-area icon. Choose a monitor, resolution and refresh rate.
 
 After a change, confirm it in the dialog. If not confirmed within 15 seconds, the app attempts to restore the prior layout. A crash, driver failure or disconnected display can prevent restoration; know how to recover through Windows display settings or Safe Mode.
 
@@ -17,6 +17,14 @@ Previously confirmed primary modes may skip the prompt during the same session. 
 ![Earlier tray menu](menu.png)
 
 ![Earlier confirmation dialog](confirm.png)
+
+## Start with Windows
+
+In builds from this source, open the tray menu and select **Start with Windows**. Select it again to remove the shortcut. The check mark means the shortcut points to this copy. Windows can separately disable startup in **Task Manager → Startup apps**.
+
+For older versions without the menu option, save [Enable-ResolutionTray.cmd](Enable-ResolutionTray.cmd) beside your verified `ResolutionTray.exe` and double-click the helper once. If it finds a shortcut to an older copy, review both paths and type `YES` to switch. To undo, open `shell:startup` in File Explorer and remove the ResolutionTray shortcut.
+
+Both methods use the same `ResolutionTray.lnk` in your Windows account’s Startup folder. Keep the executable in a permanent location. If you move it, enable startup again from the new location. At sign-in, the app opens in the tray and leaves your display mode unchanged.
 
 ## Compatibility and testing
 

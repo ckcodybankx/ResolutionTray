@@ -175,6 +175,7 @@ partial class ResolutionTray {
             error.Enabled = false;
         }
         menu.Items.Add(new ToolStripSeparator());
+        AddStartupOption(menu);
         menu.Items.Add("Exit", null, delegate { if (!busy) Application.ExitThread(); });
     }
     [STAThread]
