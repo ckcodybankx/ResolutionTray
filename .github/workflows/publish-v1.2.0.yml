@@ -1,0 +1,75 @@
+name: Publish ResolutionTray v1.2.0
+on:
+  push:
+    branches: [publish-v1.2.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Build and verify pinned public release source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init .
+          git fetch --depth 1 https://github.com/ckcodybankx/ResolutionTray.git f7f94b38796be6eeb44a71adbdb4050a1d0c515d
+          if ($LASTEXITCODE) { throw 'Fetch failed' }
+          git checkout --detach FETCH_HEAD
+          if ((git rev-parse HEAD) -ne 'f7f94b38796be6eeb44a71adbdb4050a1d0c515d') { throw 'Wrong commit' }
+          git archive --format=zip --prefix=ResolutionTray-v1.2.0/ -o ResolutionTray-source-v1.2.0.zip HEAD
+          if ($LASTEXITCODE) { throw 'Archive failed' }
+          ./Build.ps1
+          if ((Get-Item ./ResolutionTray.exe).VersionInfo.FileVersion -ne '1.2.0.0') { throw 'Wrong version' }
+          @'
+          using System;
+          using System.IO;
+          partial class ResolutionTray {
+              static void Assert(bool ok) { if(!ok) throw new Exception("Test failed"); }
+              [STAThread] public static void TestMain() {
+                  string folder = Path.Combine(Environment.CurrentDirectory, "test startup");
+                  Directory.CreateDirectory(folder);
+                  string app = Path.Combine(Environment.CurrentDirectory, "ResolutionTray.exe");
+                  string other = Path.Combine(folder, "ResolutionTray.exe");
+                  File.Copy(app,other,true);
+                  Assert(StartupShortcut(folder,app,null)==StartupState.Missing);
+                  Assert(StartupShortcut(folder,other,StartupState.Missing)==StartupState.Current);
+                  Assert(StartupShortcut(folder,app,null)==StartupState.OtherCopy);
+                  Assert(StartupShortcut(folder,app,StartupState.OtherCopy)==StartupState.Current);
+                  Assert(StartupShortcut(folder,app,null)==StartupState.Current);
+                  Assert(Directory.GetFiles(folder,"*.lnk").Length==1);
+                  Assert(StartupShortcut(folder,app,StartupState.Current)==StartupState.Missing);
+                  Assert(Directory.GetFiles(folder,"*.lnk").Length==0);
+                  Console.WriteLine("Passed enable, old copy, switch, readback, no duplicates and disable");
+              }
+          }
+          class TestEntry { [STAThread] public static void Main() { ResolutionTray.TestMain(); } }
+          '@ | Set-Content StartupTest.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /main:TestEntry /out:Test.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll StartupTest.cs Startup.cs ResolutionTray.cs CustomMode.cs
+          if ($LASTEXITCODE) { throw 'Test build failed' }
+          ./Test.exe
+          if ($LASTEXITCODE) { throw 'Startup tests failed' }
+          Get-FileHash ResolutionTray.exe,Enable-ResolutionTray.cmd,ResolutionTray-source-v1.2.0.zip | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content -Encoding ascii SHA256SUMS.txt
+      - name: Upload assets and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          @'
+          ## Start with Windows
+          
+          Download **ResolutionTray.exe** and keep it in a permanent folder. Open it, click the tray icon, then select **Start with Windows**. Select it again to remove the shortcut. Startup is optional and applies only to your Windows account. Signing in leaves your display mode unchanged.
+          
+          If an older copy is running, exit it first. The menu can switch an existing ResolutionTray shortcut to this copy after confirmation. If Windows has disabled the entry, enable it in **Task Manager → Startup apps**.
+          
+          **Enable-ResolutionTray.cmd** is optional for older builds. Save it next to the executable to create the same shortcut.
+          
+          ## Downloads and compatibility
+          
+          For Windows x64 with .NET Framework 4.8 or later. The executable is unsigned. Compare the SHA-256 of your download with **SHA256SUMS.txt**. The source ZIP includes the build script.
+          
+          Available display modes depend on the monitor and driver. If prompted after switching modes, confirm within 15 seconds or the app will attempt to restore the prior layout. Multi-monitor rollback has not been independently verified.
+          '@ | Set-Content notes.md
+          gh release create v1.2.0 --repo ckcodybankx/ResolutionTray --target f7f94b38796be6eeb44a71adbdb4050a1d0c515d --title "ResolutionTray v1.2.0 - Start with Windows" --notes-file notes.md ResolutionTray.exe Enable-ResolutionTray.cmd ResolutionTray-source-v1.2.0.zip SHA256SUMS.txt
+          if ($LASTEXITCODE) { throw 'Publish failed' }
